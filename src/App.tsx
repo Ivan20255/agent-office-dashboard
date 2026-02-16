@@ -5,10 +5,13 @@ import {
   Zap,
   MessageSquare,
   Briefcase,
-  Plus
+  Plus,
+  Bot,
+  Send,
+  Loader2
 } from 'lucide-react';
 import type { Agent, AgentStatus, Task } from './types';
-import { generateMockAgents, updateAgentStatus } from './data/agents';
+import { generateMockAgents, updateAgentStatus, queryClaude } from './data/agents';
 import { AgentCard } from './components/AgentCard';
 import { AgentDetailModal } from './components/AgentDetailModal';
 import { TaskAssignmentModal } from './components/TaskAssignmentModal';
@@ -21,6 +24,10 @@ function App() {
   const [bossMessage, setBossMessage] = useState("Good morning team! Let's make today productive. 💪");
   const [currentTime, setCurrentTime] = useState(new Date());
   const [notifications, setNotifications] = useState<string[]>([]);
+  const [claudeMessage, setClaudeMessage] = useState('');
+  const [claudeResponse, setClaudeResponse] = useState('');
+  const [isClaudeLoading, setIsClaudeLoading] = useState(false);
+  const [showClaudeChat, setShowClaudeChat] = useState(false);
 
   // Initialize agents
   useEffect(() => {
@@ -71,6 +78,41 @@ function App() {
       }, 3000);
     }
   }, [agents]);
+
+  const handleClaudeQuery = useCallback(async () => {
+    if (!claudeMessage.trim()) return;
+    
+    setIsClaudeLoading(true);
+    setClaudeResponse('');
+    
+    const response = await queryClaude(claudeMessage);
+    setClaudeResponse(response);
+    setIsClaudeLoading(false);
+    
+    // Update boss message
+    setBossMessage(`Claude processed a request: "${claudeMessage.substring(0, 50)}..."`);
+    
+    // Update Claude agent status
+    setAgents(prevAgents =>
+      prevAgents.map(agent =>
+        agent.id === 'claude-real'
+          ? {
+              ...agent,
+              status: 'working' as AgentStatus,
+              currentTask: {
+                id: `task-${Date.now()}`,
+                title: 'Processing API Query',
+                description: claudeMessage.substring(0, 100),
+                status: 'completed',
+                startTime: new Date(),
+                endTime: new Date(),
+                duration: 1
+              }
+            }
+          : agent
+      )
+    );
+  }, [claudeMessage]);
 
   const stats = {
     total: agents.length,
@@ -150,7 +192,7 @@ function App() {
               <Users className="w-4 h-4" />
               Team Members
             </h2>
-            <button 
+            <button
               onClick={() => setShowTaskModal(true)}
               className="p-2 bg-blue-500 hover:bg-blue-600 rounded-lg transition-colors"
             >
@@ -160,13 +202,60 @@ function App() {
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {agents.map(agent => (
-              <AgentCard 
-                key={agent.id} 
+              <AgentCard
+                key={agent.id}
                 agent={agent}
                 onClick={() => setSelectedAgent(agent)}
                 isSelected={selectedAgent?.id === agent.id}
               />
             ))}
+          </div>
+
+          {/* Claude Chat Panel */}
+          <div className="border-t border-gray-700">
+            <button
+              onClick={() => setShowClaudeChat(!showClaudeChat)}
+              className="w-full p-4 flex items-center justify-between hover:bg-gray-700/50 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <Bot className="w-5 h-5 text-orange-400" />
+                <span className="font-semibold text-white">Chat with Claude</span>
+              </div>
+              <span className="text-xs text-orange-400 bg-orange-400/10 px-2 py-1 rounded-full">Live API</span>
+            </button>
+
+            {showClaudeChat && (
+              <div className="p-4 space-y-3 bg-gray-700/30">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={claudeMessage}
+                    onChange={(e) => setClaudeMessage(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleClaudeQuery()}
+                    placeholder="Ask Claude anything..."
+                    className="flex-1 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-orange-500"
+                  />
+                  <button
+                    onClick={handleClaudeQuery}
+                    disabled={isClaudeLoading || !claudeMessage.trim()}
+                    className="p-2 bg-orange-500 hover:bg-orange-600 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  >
+                    {isClaudeLoading ? (
+                      <Loader2 className="w-4 h-4 text-white animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4 text-white" />
+                    )}
+                  </button>
+                </div>
+
+                {claudeResponse && (
+                  <div className="bg-gray-800 rounded-lg p-3 text-sm text-gray-300 max-h-40 overflow-y-auto">
+                    <p className="text-orange-400 font-semibold text-xs mb-1">Claude:</p>
+                    {claudeResponse}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Notifications */}

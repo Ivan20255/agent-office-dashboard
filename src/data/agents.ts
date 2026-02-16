@@ -1,9 +1,44 @@
-import type { Agent, Task } from '../types';
+import type { Agent, AgentStatus, Task } from '../types';
 
 const agentNames = [
   'Eva', 'Kimi', 'Claude', 'GPT-4', 'Gemini', 'Llama', 'Copilot', 'Cursor',
   'Perplexity', 'Jasper', 'Copy.ai', 'Midjourney', 'DALL-E', 'Stable Diffusion'
 ];
+
+// Claude API configuration - set VITE_CLAUDE_API_KEY in your .env file
+const CLAUDE_API_KEY = import.meta.env.VITE_CLAUDE_API_KEY || '';
+
+export async function queryClaude(prompt: string): Promise<string> {
+  if (!CLAUDE_API_KEY) {
+    return 'Error: Claude API key not configured. Add VITE_CLAUDE_API_KEY to your .env file.';
+  }
+
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': CLAUDE_API_KEY,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: 'claude-3-5-sonnet-20241022',
+        max_tokens: 1024,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Claude API error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    return data.content[0].text;
+  } catch (error) {
+    console.error('Claude API error:', error);
+    return 'Error: Could not reach Claude API';
+  }
+}
 
 const roles = [
   'Code Assistant', 'Researcher', 'Writer', 'Designer', 'Analyst', 
@@ -24,16 +59,16 @@ const taskTemplates = [
 ];
 
 export function generateMockAgents(): Agent[] {
-  return agentNames.slice(0, 8).map((name, index) => {
+  const agents: Agent[] = agentNames.slice(0, 8).map((name, index) => {
     const isWorking = Math.random() > 0.3;
     const currentTask = isWorking ? generateNewTask() : undefined;
-    
+
     return {
       id: `agent-${index}`,
       name,
       avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${name}`,
       role: roles[index % roles.length],
-      status: isWorking ? 'working' : 'idle',
+      status: (isWorking ? 'working' : 'idle') as AgentStatus,
       currentTask,
       taskHistory: Array.from({ length: Math.floor(Math.random() * 5) + 1 }, generateNewTask),
       deskPosition: calculateDeskPosition(index),
@@ -41,6 +76,21 @@ export function generateMockAgents(): Agent[] {
       tasksCompletedToday: Math.floor(Math.random() * 10) + 1,
     };
   });
+
+  // Replace the mock Claude with the real API-powered Claude
+  const claudeIndex = agents.findIndex(a => a.name === 'Claude');
+  if (claudeIndex >= 0) {
+    agents[claudeIndex] = {
+      ...agents[claudeIndex],
+      id: 'claude-real',
+      name: 'Claude (Live)',
+      role: 'AI Assistant (API Connected)',
+      avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=ClaudeReal',
+      efficiency: 95,
+    };
+  }
+
+  return agents;
 }
 
 export function generateNewTask(): Task {
